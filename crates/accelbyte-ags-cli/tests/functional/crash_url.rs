@@ -28,9 +28,25 @@ const SDK_SETTINGS: &str = "[/Script/AccelByteUe4Sdk.AccelByteSettings]\n\
                             ClientId=0f8b2c4d6e8f4a1b9c3d5e7f9a1b3c5d\n\
                             BaseUrl=https://demo.accelbyte.io\n";
 
+/// Create a temporary folder whose path is the one the binary reports when
+/// it runs in that folder without `--project`.
+///
+/// The binary reads the current folder, and the OS returns its real path.
+/// On macOS the temp folder `/var/folders/...` is a link to
+/// `/private/var/folders/...`, so on Unix the folder is made in the real
+/// temp path. On Windows, `canonicalize` adds a `\\?\` prefix that the
+/// current folder does not have, so the default temp path stays.
+fn temp_folder() -> tempfile::TempDir {
+    #[cfg(unix)]
+    let folder = tempfile::TempDir::new_in(std::env::temp_dir().canonicalize().unwrap());
+    #[cfg(not(unix))]
+    let folder = tempfile::TempDir::new();
+    folder.unwrap()
+}
+
 /// Create a temporary Unreal project folder that holds a `.uproject` file.
 fn unreal_project() -> tempfile::TempDir {
-    let project = tempfile::TempDir::new().unwrap();
+    let project = temp_folder();
     std::fs::write(project.path().join("MyGame.uproject"), "{}\n").unwrap();
     project
 }
@@ -414,7 +430,7 @@ fn set_defaults_to_current_folder() {
 
 #[test]
 fn set_without_uproject_is_refused() {
-    let folder = tempfile::TempDir::new().unwrap();
+    let folder = temp_folder();
     let expected = usage_error(
         &format!(
             "No Unreal project found in '{}': it has no .uproject file",
